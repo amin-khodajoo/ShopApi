@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ShopApi.Data;
 using ShopApi.DTOs.Order;
@@ -17,6 +18,7 @@ public class OrdersController : ControllerBase
         _context = context;
     }
 
+    [Authorize]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -28,6 +30,7 @@ public class OrdersController : ControllerBase
         return Ok(orders);
     }
 
+    [Authorize]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -42,6 +45,7 @@ public class OrdersController : ControllerBase
         return Ok(order);
     }
 
+    [Authorize]
     [HttpPost]
     public async Task<IActionResult> Create(CreateOrderDto dto)
     {
@@ -100,6 +104,7 @@ public class OrdersController : ControllerBase
         );
     }
 
+    [Authorize]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
