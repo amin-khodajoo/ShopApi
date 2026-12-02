@@ -8,6 +8,11 @@ using ShopApi.Repositories;
 using ShopApi.Services;
 using ShopApi.Settings;
 
+using Resend;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using ShopApi.Settings;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Controllers
@@ -92,6 +97,50 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IAuthRepo, AuthRepo>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
+
+// Resend Settings
+
+var resendApiKey = builder.Configuration["Resend:ApiKey"];
+
+if (string.IsNullOrWhiteSpace(resendApiKey))
+{
+    throw new InvalidOperationException(
+        "Resend API Key is missing.");
+}
+
+builder.Services.Configure<ResendOptions>(
+    builder.Configuration.GetSection("Resend"));
+
+// Resend Dependency Injection
+
+builder.Services.AddResend(options =>
+{
+    options.ApiToken = resendApiKey;
+});
+
+// Rate Limiting
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("password-reset", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString()
+                 ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ip,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+
 var app = builder.Build();
 
 // Database Seeder
@@ -111,6 +160,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseRouting();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 

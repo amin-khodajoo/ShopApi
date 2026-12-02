@@ -93,6 +93,41 @@ namespace ShopApi.Migrations
                     b.ToTable("OrderItems");
                 });
 
+            modelBuilder.Entity("ShopApi.Entities.PasswordResetCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("PasswordResetCodes");
+                });
+
             modelBuilder.Entity("ShopApi.Entities.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -217,6 +252,17 @@ namespace ShopApi.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("ShopApi.Entities.PasswordResetCode", b =>
+                {
+                    b.HasOne("ShopApi.Entities.User", "User")
+                        .WithMany("PasswordResetCodes")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ShopApi.Entities.Product", b =>
                 {
                     b.HasOne("ShopApi.Entities.Category", "Category")
@@ -252,6 +298,8 @@ namespace ShopApi.Migrations
             modelBuilder.Entity("ShopApi.Entities.User", b =>
                 {
                     b.Navigation("Orders");
+
+                    b.Navigation("PasswordResetCodes");
 
                     b.Navigation("RefreshTokens");
                 });

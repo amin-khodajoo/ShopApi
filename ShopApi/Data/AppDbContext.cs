@@ -17,6 +17,8 @@ public class AppDbContext : DbContext
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -48,5 +50,18 @@ public class AppDbContext : DbContext
             .WithOne(i => i.Order)
             .HasForeignKey(i => i.OrderId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PasswordResetCode>()
+             .Property(p => p.CodeHash)
+             .HasMaxLength(100);
+
+        modelBuilder.Entity<PasswordResetCode>()
+            .HasOne(p => p.User)
+            .WithMany(u => u.PasswordResetCodes)
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PasswordResetCode>()
+            .HasIndex(p => new { p.UserId, p.CreatedAt });
     }
 }

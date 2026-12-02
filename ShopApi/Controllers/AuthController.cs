@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using ShopApi.DTOs.Auth;
 using ShopApi.Interfaces;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ShopApi.Controllers;
 
@@ -66,5 +67,42 @@ public class AuthController : ControllerBase
         await _service.LogoutAsync(dto);
 
         return NoContent();
+    }
+
+    // FORGOT PASSWORD
+
+    [EnableRateLimiting("password-reset")]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+        ForgotPasswordDto dto)
+    {
+        await _service.ForgotPasswordAsync(dto);
+
+        return Ok(new
+        {
+            message = "If the account exists, a reset code has been sent."
+        });
+    }
+
+    // RESET PASSWORD
+
+    [EnableRateLimiting("password-reset")]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordDto dto)
+    {
+        try
+        {
+            await _service.ResetPasswordAsync(dto);
+
+            return Ok(new
+            {
+                message = "Password changed successfully."
+            });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 }

@@ -2,30 +2,43 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Net;
+using BCrypt.Net;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Resend;
 using ShopApi.DTOs.Auth;
 using ShopApi.DTOs.User;
 using ShopApi.Entities;
 using ShopApi.Enums;
 using ShopApi.Interfaces;
 using ShopApi.Settings;
-using BCryptHasher = BCrypt.Net.BCrypt;
 
 namespace ShopApi.Services;
 
 public class AuthService : IAuthService
 {
     private readonly IAuthRepo _repo;
-    private readonly JwtOptions _options;
+    private readonly JwtOptions _jwtOptions;
+    private readonly ResendOptions _resendOptions;
+    private readonly IResend _resend;
+    private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         IAuthRepo repo,
-        IOptions<JwtOptions> options)
+        IOptions<JwtOptions> jwtOptions,
+        IOptions<ResendOptions> resendOptions,
+        IResend resend,
+        ILogger<AuthService> logger)
     {
         _repo = repo;
-        _options = options.Value;
+        _jwtOptions = jwtOptions.Value;
+        _resendOptions = resendOptions.Value;
+        _resend = resend;
+        _logger = logger;
     }
+
+    // REGISTER
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
     {
@@ -38,7 +51,7 @@ public class AuthService : IAuthService
         {
             FullName = dto.FullName.Trim(),
             Email = email,
-            PasswordHash = BCryptHasher.HashPassword(dto.Password),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
             Role = UserRole.User
         };
 
@@ -48,6 +61,8 @@ public class AuthService : IAuthService
         return await GenerateAuthResponseAsync(user);
     }
 
+    // LOGIN
+
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
@@ -55,7 +70,7 @@ public class AuthService : IAuthService
         var user = await _repo.GetUserByEmailAsync(email);
 
         if (user == null ||
-            !BCryptHasher.Verify(dto.Password, user.PasswordHash))
+            !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
         {
             throw new UnauthorizedAccessException(
                 "Invalid email or password.");
@@ -63,6 +78,8 @@ public class AuthService : IAuthService
 
         return await GenerateAuthResponseAsync(user);
     }
+
+    // REFRESH TOKEN
 
     public async Task<AuthResponseDto> RefreshTokenAsync(
         RefreshTokenDto dto)
@@ -75,43 +92,227 @@ public class AuthService : IAuthService
             throw new UnauthorizedAccessException(
                 "Invalid or expired refresh token.");
 
-        // Revoke previous token
         storedToken.RevokedAt = DateTime.UtcNow;
 
         _repo.UpdateRefreshToken(storedToken);
 
-        // Generate new token pair
         return await GenerateAuthResponseAsync(storedToken.User);
     }
+
+    // LOGOUT
 
     public async Task LogoutAsync(LogoutDto dto)
     {
         var hash = HashToken(dto.RefreshToken);
 
-        var storedToken = await _repo.GetRefreshTokenAsync(hash);
+        var token = await _repo.GetRefreshTokenAsync(hash);
 
-        if (storedToken == null)
+        if (token == null || !token.IsActive)
             return;
 
-        if (storedToken.IsActive)
+        token.RevokedAt = DateTime.UtcNow;
+
+        _repo.UpdateRefreshToken(token);
+
+        await _repo.SaveAsync();
+    }
+
+    // FORGOT PASSWORD
+
+    public async Task ForgotPasswordAsync(ForgotPasswordDto dto)
+    {
+        var email = dto.Email.Trim().ToLowerInvariant();
+
+        var user = await _repo.GetUserByEmailAsync(email);
+
+        // جلوگیری از تشخیص وجود یا عدم وجود ایمیل
+        if (user == null)
+            return;
+
+        var now = DateTime.UtcNow;
+
+        var latestCode = await _repo.GetLatestPasswordResetCodeAsync(
+            user.Id);
+
+        // جلوگیری از ارسال مکرر کد
+        if (latestCode != null &&
+            latestCode.CreatedAt > now.AddSeconds(-60))
         {
-            storedToken.RevokedAt = DateTime.UtcNow;
+            return;
+        }
 
-            _repo.UpdateRefreshToken(storedToken);
+        // باطل کردن کدهای قبلی
+        var oldCodes = await _repo.GetUnusedPasswordResetCodesAsync(
+            user.Id);
 
-            await _repo.SaveAsync();
+        foreach (var oldCode in oldCodes)
+        {
+            oldCode.UsedAt = now;
+
+            _repo.UpdatePasswordResetCode(oldCode);
+        }
+
+        // تولید کد 6 رقمی
+        var code = RandomNumberGenerator
+            .GetInt32(0, 1_000_000)
+            .ToString("D6");
+
+        var resetCode = new PasswordResetCode
+        {
+            UserId = user.Id,
+            CodeHash = BCrypt.Net.BCrypt.HashPassword(code),
+            CreatedAt = now,
+            ExpiresAt = now.AddMinutes(5),
+            FailedAttempts = 0
+        };
+
+        await _repo.AddPasswordResetCodeAsync(resetCode);
+
+        await _repo.SaveAsync();
+
+        // ارسال ایمیل
+        try
+        {
+            await SendResetCodeEmailAsync(
+                user.Email,
+                user.FullName,
+                code);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to send password reset email to user {UserId}",
+                user.Id);
         }
     }
+
+    // RESET PASSWORD
+
+    public async Task ResetPasswordAsync(ResetPasswordDto dto)
+    {
+        var email = dto.Email.Trim().ToLowerInvariant();
+
+        var user = await _repo.GetUserByEmailAsync(email);
+
+        if (user == null)
+            throw new UnauthorizedAccessException(
+                "Invalid or expired code.");
+
+        var resetCode = await _repo.GetLatestPasswordResetCodeAsync(
+            user.Id);
+
+        if (resetCode == null)
+            throw new UnauthorizedAccessException(
+                "Invalid or expired code.");
+
+        var now = DateTime.UtcNow;
+
+        if (resetCode.ExpiresAt <= now ||
+            resetCode.FailedAttempts >= 5)
+        {
+            resetCode.UsedAt = now;
+
+            _repo.UpdatePasswordResetCode(resetCode);
+
+            await _repo.SaveAsync();
+
+            throw new UnauthorizedAccessException(
+                "Invalid or expired code.");
+        }
+
+        // بررسی کد
+        if (!BCrypt.Net.BCrypt.Verify(dto.Code, resetCode.CodeHash))
+        {
+            resetCode.FailedAttempts++;
+
+            if (resetCode.FailedAttempts >= 5)
+                resetCode.UsedAt = now;
+
+            _repo.UpdatePasswordResetCode(resetCode);
+
+            await _repo.SaveAsync();
+
+            throw new UnauthorizedAccessException(
+                "Invalid or expired code.");
+        }
+
+        // تغییر رمز عبور
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+
+        // کد فقط یک بار قابل استفاده است
+        resetCode.UsedAt = now;
+
+        _repo.UpdateUser(user);
+
+        _repo.UpdatePasswordResetCode(resetCode);
+
+        // باطل کردن تمام Refresh Tokenهای قبلی
+        var refreshTokens = await _repo
+            .GetActiveRefreshTokensByUserIdAsync(user.Id);
+
+        foreach (var token in refreshTokens)
+        {
+            token.RevokedAt = now;
+
+            _repo.UpdateRefreshToken(token);
+        }
+
+        await _repo.SaveAsync();
+    }
+
+    // SEND EMAIL
+
+    private async Task SendResetCodeEmailAsync(
+        string email,
+        string fullName,
+        string code)
+    {
+        var safeName = WebUtility.HtmlEncode(fullName);
+
+        var message = new EmailMessage
+        {
+            From = _resendOptions.FromEmail,
+            Subject = "ShopApi - Password Reset",
+            HtmlBody = $"""
+                <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;">
+                    <h2>Password Reset</h2>
+
+                    <p>Hello {safeName},</p>
+
+                    <p>Your password reset code is:</p>
+
+                    <h1 style="letter-spacing:8px;color:#2563eb;">
+                        {code}
+                    </h1>
+
+                    <p>This code expires in 5 minutes.</p>
+
+                    <p>If you did not request this, ignore this email.</p>
+                </div>
+                """
+        };
+
+        message.To.Add(email);
+
+        await _resend.EmailSendAsync(message);
+    }
+
+    // GENERATE ACCESS + REFRESH TOKEN
 
     private async Task<AuthResponseDto> GenerateAuthResponseAsync(User user)
     {
         var now = DateTime.UtcNow;
 
-        var accessExpires = now.AddMinutes(_options.AccessTokenMinutes);
+        var accessExpires = now.AddMinutes(
+            _jwtOptions.AccessTokenMinutes);
 
-        var refreshExpires = now.AddDays(_options.RefreshTokenDays);
+        var refreshExpires = now.AddDays(
+            _jwtOptions.RefreshTokenDays);
 
-        var accessToken = GenerateAccessToken(user, accessExpires);
+        var accessToken = GenerateAccessToken(
+            user,
+            accessExpires);
 
         var refreshToken = GenerateRefreshToken();
 
@@ -144,37 +345,36 @@ public class AuthService : IAuthService
         };
     }
 
-    private string GenerateAccessToken(User user, DateTime expiresAt)
+    private string GenerateAccessToken(
+        User user,
+        DateTime expiresAt)
     {
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Email, user.Email),
-            new(ClaimTypes.Role, user.Role.ToString().ToLowerInvariant())
+            new(
+                ClaimTypes.Role,
+                user.Role.ToString().ToLowerInvariant())
         };
 
         var key = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(_options.SecretKey));
+            Encoding.UTF8.GetBytes(_jwtOptions.SecretKey));
 
         var credentials = new SigningCredentials(
             key,
             SecurityAlgorithms.HmacSha256);
 
         var token = new JwtSecurityToken(
-            issuer: _options.Issuer,
-            audience: _options.Audience,
+            issuer: _jwtOptions.Issuer,
+            audience: _jwtOptions.Audience,
             claims: claims,
-            notBefore: nowUtc(),
+            notBefore: DateTime.UtcNow,
             expires: expiresAt,
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    private static DateTime nowUtc()
-    {
-        return DateTime.UtcNow;
     }
 
     private static string GenerateRefreshToken()

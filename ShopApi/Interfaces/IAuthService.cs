@@ -11,4 +11,8 @@ public interface IAuthService
     Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenDto dto);
 
     Task LogoutAsync(LogoutDto dto);
+
+    Task ForgotPasswordAsync(ForgotPasswordDto dto);
+
+    Task ResetPasswordAsync(ResetPasswordDto dto);
 }

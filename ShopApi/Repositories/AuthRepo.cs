@@ -33,6 +33,31 @@ public class AuthRepo : IAuthRepo
             .FirstOrDefaultAsync(t => t.TokenHash == tokenHash);
     }
 
+    public async Task<PasswordResetCode?> GetLatestPasswordResetCodeAsync(
+        int userId)
+    {
+        return await _context.PasswordResetCodes
+            .Where(p => p.UserId == userId && p.UsedAt == null)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task<List<PasswordResetCode>> GetUnusedPasswordResetCodesAsync(
+        int userId)
+    {
+        return await _context.PasswordResetCodes
+            .Where(p => p.UserId == userId && p.UsedAt == null)
+            .ToListAsync();
+    }
+
+    public async Task<List<RefreshToken>> GetActiveRefreshTokensByUserIdAsync(
+        int userId)
+    {
+        return await _context.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ToListAsync();
+    }
+
     public async Task AddUserAsync(User user)
     {
         await _context.Users.AddAsync(user);
@@ -43,9 +68,24 @@ public class AuthRepo : IAuthRepo
         await _context.RefreshTokens.AddAsync(token);
     }
 
+    public async Task AddPasswordResetCodeAsync(PasswordResetCode code)
+    {
+        await _context.PasswordResetCodes.AddAsync(code);
+    }
+
     public void UpdateRefreshToken(RefreshToken token)
     {
         _context.RefreshTokens.Update(token);
+    }
+
+    public void UpdatePasswordResetCode(PasswordResetCode code)
+    {
+        _context.PasswordResetCodes.Update(code);
+    }
+
+    public void UpdateUser(User user)
+    {
+        _context.Users.Update(user);
     }
 
     public async Task SaveAsync()
