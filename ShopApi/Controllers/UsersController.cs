@@ -1,52 +1,32 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using ShopApi.Data;
 using ShopApi.DTOs.User;
+using ShopApi.Interfaces;
 
 namespace ShopApi.Controllers;
 
-[Authorize(Roles = "admin")]
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "admin")]
 public class UsersController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IUserService _service;
 
-    public UsersController(AppDbContext context)
+    public UsersController(IUserService service)
     {
-        _context = context;
+        _service = service;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        var users = await _context.Users
-            .Select(u => new UserDto
-            {
-                Id = u.Id,
-                FullName = u.FullName,
-                Email = u.Email,
-                Role = u.Role
-            })
-            .ToListAsync();
-
-        return Ok(users);
+        return Ok(await _service.GetAllAsync());
     }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
-        var user = await _context.Users
-            .Where(u => u.Id == id)
-            .Select(u => new UserDto
-            {
-                Id = u.Id,
-                FullName = u.FullName,
-                Email = u.Email,
-                Role = u.Role
-            })
-            .FirstOrDefaultAsync();
+        var user = await _service.GetByIdAsync(id);
 
         if (user == null)
             return NotFound();
@@ -54,18 +34,37 @@ public class UsersController : ControllerBase
         return Ok(user);
     }
 
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(
+        int id,
+        UpdateUserDto dto)
+    {
+        try
+        {
+            return Ok(await _service.UpdateAsync(id, dto));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var user = await _context.Users.FindAsync(id);
+        try
+        {
+            await _service.DeleteAsync(id);
 
-        if (user == null)
-            return NotFound();
-
-        _context.Users.Remove(user);
-
-        await _context.SaveChangesAsync();
-
-        return NoContent();
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 }

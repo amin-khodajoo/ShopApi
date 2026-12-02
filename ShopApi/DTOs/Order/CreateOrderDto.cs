@@ -1,8 +1,10 @@
-﻿namespace ShopApi.DTOs.Order;
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace ShopApi.DTOs.Order;
 
 public class CreateOrderDto
 {
-    public int UserId { get; set; }
-
+    [Required]
+    [MinLength(1)]
     public List<CreateOrderItemDto> Items { get; set; } = new();
 }

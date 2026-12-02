@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShopApi.DTOs.Product;
-using ShopApi.Entities;
 using ShopApi.Interfaces;
 
 namespace ShopApi.Controllers;
@@ -10,9 +9,9 @@ namespace ShopApi.Controllers;
 [Route("api/[controller]")]
 public class ProductsController : ControllerBase
 {
-    private readonly IService<Product> _service;
+    private readonly IProductService _service;
 
-    public ProductsController(IService<Product> service)
+    public ProductsController(IProductService service)
     {
         _service = service;
     }
@@ -38,39 +37,34 @@ public class ProductsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateProductDto dto)
     {
-        var product = new Product
+        try
         {
-            Name = dto.Name,
-            Price = dto.Price,
-            Stock = dto.Stock,
-            CategoryId = dto.CategoryId
-        };
+            var product = await _service.CreateAsync(dto);
 
-        await _service.AddAsync(product);
-
-        return Ok(product);
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = product.Id },
+                product);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [Authorize(Roles = "admin")]
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, UpdateProductDto dto)
+    public async Task<IActionResult> Update(
+        int id,
+        UpdateProductDto dto)
     {
-        var product = new Product
-        {
-            Name = dto.Name,
-            Price = dto.Price,
-            Stock = dto.Stock,
-            CategoryId = dto.CategoryId
-        };
-
         try
         {
-            await _service.UpdateAsync(id, product);
-            return Ok(product);
+            return Ok(await _service.UpdateAsync(id, dto));
         }
-        catch (KeyNotFoundException)
+        catch (KeyNotFoundException ex)
         {
-            return NotFound();
+            return NotFound(new { message = ex.Message });
         }
     }
 
@@ -81,11 +75,12 @@ public class ProductsController : ControllerBase
         try
         {
             await _service.DeleteAsync(id);
+
             return NoContent();
         }
-        catch (KeyNotFoundException)
+        catch (KeyNotFoundException ex)
         {
-            return NotFound();
+            return NotFound(new { message = ex.Message });
         }
     }
 }

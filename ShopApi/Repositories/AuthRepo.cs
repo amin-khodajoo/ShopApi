@@ -20,12 +20,6 @@ public class AuthRepo : IAuthRepo
             .FirstOrDefaultAsync(u => u.Email == email);
     }
 
-    public async Task<User?> GetUserByIdAsync(int id)
-    {
-        return await _context.Users
-            .FirstOrDefaultAsync(u => u.Id == id);
-    }
-
     public async Task<bool> EmailExistsAsync(string email)
     {
         return await _context.Users
@@ -35,8 +29,8 @@ public class AuthRepo : IAuthRepo
     public async Task<RefreshToken?> GetRefreshTokenAsync(string tokenHash)
     {
         return await _context.RefreshTokens
-            .Include(r => r.User)
-            .FirstOrDefaultAsync(r => r.TokenHash == tokenHash);
+            .Include(t => t.User)
+            .FirstOrDefaultAsync(t => t.TokenHash == tokenHash);
     }
 
     public async Task AddUserAsync(User user)
@@ -44,14 +38,14 @@ public class AuthRepo : IAuthRepo
         await _context.Users.AddAsync(user);
     }
 
-    public async Task AddRefreshTokenAsync(RefreshToken refreshToken)
+    public async Task AddRefreshTokenAsync(RefreshToken token)
     {
-        await _context.RefreshTokens.AddAsync(refreshToken);
+        await _context.RefreshTokens.AddAsync(token);
     }
 
-    public void UpdateRefreshToken(RefreshToken refreshToken)
+    public void UpdateRefreshToken(RefreshToken token)
     {
-        _context.RefreshTokens.Update(refreshToken);
+        _context.RefreshTokens.Update(token);
     }
 
     public async Task SaveAsync()

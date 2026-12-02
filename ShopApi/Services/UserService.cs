@@ -1,0 +1,84 @@
+﻿using ShopApi.DTOs.User;
+using ShopApi.Interfaces;
+
+namespace ShopApi.Services;
+
+public class UserService : IUserService
+{
+    private readonly IUserRepo _repo;
+
+    public UserService(IUserRepo repo)
+    {
+        _repo = repo;
+    }
+
+    public async Task<List<UserDto>> GetAllAsync()
+    {
+        var users = await _repo.GetAllAsync();
+
+        return users.Select(u => new UserDto
+        {
+            Id = u.Id,
+            FullName = u.FullName,
+            Email = u.Email,
+            Role = u.Role
+        }).ToList();
+    }
+
+    public async Task<UserDto?> GetByIdAsync(int id)
+    {
+        var user = await _repo.GetByIdAsync(id);
+
+        if (user == null)
+            return null;
+
+        return new UserDto
+        {
+            Id = user.Id,
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = user.Role
+        };
+    }
+
+    public async Task<UserDto> UpdateAsync(int id, UpdateUserDto dto)
+    {
+        var user = await _repo.GetByIdAsync(id);
+
+        if (user == null)
+            throw new KeyNotFoundException("User not found.");
+
+        var email = dto.Email.Trim().ToLowerInvariant();
+
+        if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)
+            && await _repo.EmailExistsAsync(email))
+        {
+            throw new InvalidOperationException("Email already exists.");
+        }
+
+        user.FullName = dto.FullName.Trim();
+        user.Email = email;
+
+        _repo.Update(user);
+        await _repo.SaveAsync();
+
+        return new UserDto
+        {
+            Id = user.Id,
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = user.Role
+        };
+    }
+
+    public async Task DeleteAsync(int id)
+    {
+        var user = await _repo.GetByIdAsync(id);
+
+        if (user == null)
+            throw new KeyNotFoundException("User not found.");
+
+        _repo.Delete(user);
+        await _repo.SaveAsync();
+    }
+}

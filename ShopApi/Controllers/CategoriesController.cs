@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShopApi.DTOs.Category;
-using ShopApi.Entities;
 using ShopApi.Interfaces;
 
 namespace ShopApi.Controllers;
@@ -10,9 +9,9 @@ namespace ShopApi.Controllers;
 [Route("api/[controller]")]
 public class CategoriesController : ControllerBase
 {
-    private readonly IService<Category> _service;
+    private readonly ICategoryService _service;
 
-    public CategoriesController(IService<Category> service)
+    public CategoriesController(ICategoryService service)
     {
         _service = service;
     }
@@ -38,33 +37,24 @@ public class CategoriesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateCategoryDto dto)
     {
-        var category = new Category
-        {
-            Name = dto.Name
-        };
-
-        await _service.AddAsync(category);
+        var category = await _service.CreateAsync(dto);
 
         return Ok(category);
     }
 
     [Authorize(Roles = "admin")]
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, UpdateCategoryDto dto)
+    public async Task<IActionResult> Update(
+        int id,
+        UpdateCategoryDto dto)
     {
-        var category = new Category
-        {
-            Name = dto.Name
-        };
-
         try
         {
-            await _service.UpdateAsync(id, category);
-            return Ok(category);
+            return Ok(await _service.UpdateAsync(id, dto));
         }
-        catch (KeyNotFoundException)
+        catch (KeyNotFoundException ex)
         {
-            return NotFound();
+            return NotFound(new { message = ex.Message });
         }
     }
 
@@ -75,11 +65,16 @@ public class CategoriesController : ControllerBase
         try
         {
             await _service.DeleteAsync(id);
+
             return NoContent();
         }
-        catch (KeyNotFoundException)
+        catch (KeyNotFoundException ex)
         {
-            return NotFound();
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
     }
 }

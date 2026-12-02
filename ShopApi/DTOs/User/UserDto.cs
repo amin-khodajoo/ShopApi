@@ -1,4 +1,6 @@
-﻿namespace ShopApi.DTOs.User;
+﻿using ShopApi.Enums;
+
+namespace ShopApi.DTOs.User;
 
 public class UserDto
 {
@@ -8,5 +10,5 @@ public class UserDto
 
     public string Email { get; set; } = null!;
 
-    public string Role { get; set; } = null!;
+    public UserRole Role { get; set; }
 }

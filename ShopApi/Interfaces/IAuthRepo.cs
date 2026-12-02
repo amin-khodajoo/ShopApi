@@ -6,17 +6,15 @@ public interface IAuthRepo
 {
     Task<User?> GetUserByEmailAsync(string email);
 
-    Task<User?> GetUserByIdAsync(int id);
-
     Task<bool> EmailExistsAsync(string email);
 
     Task<RefreshToken?> GetRefreshTokenAsync(string tokenHash);
 
     Task AddUserAsync(User user);
 
-    Task AddRefreshTokenAsync(RefreshToken refreshToken);
+    Task AddRefreshTokenAsync(RefreshToken token);
 
-    void UpdateRefreshToken(RefreshToken refreshToken);
+    void UpdateRefreshToken(RefreshToken token);
 
     Task SaveAsync();
 }

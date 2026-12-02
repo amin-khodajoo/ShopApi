@@ -18,74 +18,83 @@ builder.Services.AddSwaggerGen();
 
 // Database
 builder.Services.AddDbContext<AppDbContext>(options =>
+{
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    ));
+        builder.Configuration.GetConnectionString("DefaultConnection"));
+});
 
-// JWT Options
+// JWT Settings
 builder.Services.Configure<JwtOptions>(
-    builder.Configuration.GetSection(JwtOptions.SectionName)
-);
+    builder.Configuration.GetSection(JwtOptions.SectionName));
 
-var jwtOptions = builder.Configuration
+var jwt = builder.Configuration
     .GetSection(JwtOptions.SectionName)
-    .Get<JwtOptions>()!;
+    .Get<JwtOptions>()
+    ?? throw new InvalidOperationException("JWT settings are missing.");
 
-if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) ||
-    Encoding.UTF8.GetByteCount(jwtOptions.SecretKey) < 32)
+if (string.IsNullOrWhiteSpace(jwt.SecretKey) ||
+    Encoding.UTF8.GetByteCount(jwt.SecretKey) < 32)
 {
     throw new InvalidOperationException(
-        "JWT SecretKey must contain at least 32 bytes."
-    );
+        "JWT SecretKey must be at least 32 bytes.");
+}
+
+if (jwt.AccessTokenMinutes <= 0 || jwt.RefreshTokenDays <= 0)
+{
+    throw new InvalidOperationException(
+        "JWT token expiration values must be greater than zero.");
 }
 
 // Authentication
 builder.Services
-    .AddAuthentication(options =>
-    {
-        options.DefaultAuthenticateScheme =
-            JwtBearerDefaults.AuthenticationScheme;
-
-        options.DefaultChallengeScheme =
-            JwtBearerDefaults.AuthenticationScheme;
-    })
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwtOptions.Issuer,
+            ValidIssuer = jwt.Issuer,
 
             ValidateAudience = true,
-            ValidAudience = jwtOptions.Audience,
+            ValidAudience = jwt.Audience,
 
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwtOptions.SecretKey)
-            ),
+                Encoding.UTF8.GetBytes(jwt.SecretKey)),
 
             ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
 
-            RoleClaimType = System.Security.Claims.ClaimTypes.Role,
-
-            ClockSkew = TimeSpan.Zero
+            RoleClaimType = System.Security.Claims.ClaimTypes.Role
         };
     });
 
 // Authorization
 builder.Services.AddAuthorization();
 
-// Generic Repository & Service
-builder.Services.AddScoped(typeof(IRepo<>), typeof(Repo<>));
-builder.Services.AddScoped(typeof(IService<>), typeof(Service<>));
+// Product
+builder.Services.AddScoped<IProductRepo, ProductRepo>();
+builder.Services.AddScoped<IProductService, ProductService>();
 
-// Auth Repository & Service
+// Category
+builder.Services.AddScoped<ICategoryRepo, CategoryRepo>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+
+// User
+builder.Services.AddScoped<IUserRepo, UserRepo>();
+builder.Services.AddScoped<IUserService, UserService>();
+
+// Order
+builder.Services.AddScoped<IOrderRepo, OrderRepo>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+
+// Auth
 builder.Services.AddScoped<IAuthRepo, AuthRepo>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 var app = builder.Build();
 
-// Seed Admin
+// Database Seeder
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider

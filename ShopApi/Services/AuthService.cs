@@ -2,28 +2,29 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using BCrypt.Net;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ShopApi.DTOs.Auth;
 using ShopApi.DTOs.User;
 using ShopApi.Entities;
+using ShopApi.Enums;
 using ShopApi.Interfaces;
 using ShopApi.Settings;
+using BCryptHasher = BCrypt.Net.BCrypt;
 
 namespace ShopApi.Services;
 
 public class AuthService : IAuthService
 {
     private readonly IAuthRepo _repo;
-    private readonly JwtOptions _jwtOptions;
+    private readonly JwtOptions _options;
 
     public AuthService(
         IAuthRepo repo,
-        IOptions<JwtOptions> jwtOptions)
+        IOptions<JwtOptions> options)
     {
         _repo = repo;
-        _jwtOptions = jwtOptions.Value;
+        _options = options.Value;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
@@ -37,15 +38,14 @@ public class AuthService : IAuthService
         {
             FullName = dto.FullName.Trim(),
             Email = email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
-            Role = "user"
+            PasswordHash = BCryptHasher.HashPassword(dto.Password),
+            Role = UserRole.User
         };
 
         await _repo.AddUserAsync(user);
-
         await _repo.SaveAsync();
 
-        return await CreateAuthResponseAsync(user);
+        return await GenerateAuthResponseAsync(user);
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
@@ -54,37 +54,41 @@ public class AuthService : IAuthService
 
         var user = await _repo.GetUserByEmailAsync(email);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+        if (user == null ||
+            !BCryptHasher.Verify(dto.Password, user.PasswordHash))
         {
-            throw new UnauthorizedAccessException("Invalid email or password.");
+            throw new UnauthorizedAccessException(
+                "Invalid email or password.");
         }
 
-        return await CreateAuthResponseAsync(user);
+        return await GenerateAuthResponseAsync(user);
     }
 
-    public async Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenDto dto)
+    public async Task<AuthResponseDto> RefreshTokenAsync(
+        RefreshTokenDto dto)
     {
-        var tokenHash = HashToken(dto.RefreshToken);
+        var hash = HashToken(dto.RefreshToken);
 
-        var storedToken = await _repo.GetRefreshTokenAsync(tokenHash);
+        var storedToken = await _repo.GetRefreshTokenAsync(hash);
 
         if (storedToken == null || !storedToken.IsActive)
-            throw new UnauthorizedAccessException("Invalid refresh token.");
+            throw new UnauthorizedAccessException(
+                "Invalid or expired refresh token.");
 
-        // Revoke old refresh token
+        // Revoke previous token
         storedToken.RevokedAt = DateTime.UtcNow;
 
         _repo.UpdateRefreshToken(storedToken);
 
-        // Issue new tokens
-        return await CreateAuthResponseAsync(storedToken.User);
+        // Generate new token pair
+        return await GenerateAuthResponseAsync(storedToken.User);
     }
 
     public async Task LogoutAsync(LogoutDto dto)
     {
-        var tokenHash = HashToken(dto.RefreshToken);
+        var hash = HashToken(dto.RefreshToken);
 
-        var storedToken = await _repo.GetRefreshTokenAsync(tokenHash);
+        var storedToken = await _repo.GetRefreshTokenAsync(hash);
 
         if (storedToken == null)
             return;
@@ -99,20 +103,15 @@ public class AuthService : IAuthService
         }
     }
 
-    private async Task<AuthResponseDto> CreateAuthResponseAsync(User user)
+    private async Task<AuthResponseDto> GenerateAuthResponseAsync(User user)
     {
         var now = DateTime.UtcNow;
 
-        var accessTokenExpiresAt =
-            now.AddMinutes(_jwtOptions.AccessTokenMinutes);
+        var accessExpires = now.AddMinutes(_options.AccessTokenMinutes);
 
-        var refreshTokenExpiresAt =
-            now.AddDays(_jwtOptions.RefreshTokenDays);
+        var refreshExpires = now.AddDays(_options.RefreshTokenDays);
 
-        var accessToken = GenerateAccessToken(
-            user,
-            accessTokenExpiresAt
-        );
+        var accessToken = GenerateAccessToken(user, accessExpires);
 
         var refreshToken = GenerateRefreshToken();
 
@@ -121,7 +120,7 @@ public class AuthService : IAuthService
             TokenHash = HashToken(refreshToken),
             UserId = user.Id,
             CreatedAt = now,
-            ExpiresAt = refreshTokenExpiresAt
+            ExpiresAt = refreshExpires
         };
 
         await _repo.AddRefreshTokenAsync(refreshTokenEntity);
@@ -132,8 +131,8 @@ public class AuthService : IAuthService
         {
             AccessToken = accessToken,
             RefreshToken = refreshToken,
-            AccessTokenExpiresAt = accessTokenExpiresAt,
-            RefreshTokenExpiresAt = refreshTokenExpiresAt,
+            AccessTokenExpiresAt = accessExpires,
+            RefreshTokenExpiresAt = refreshExpires,
 
             User = new UserDto
             {
@@ -145,51 +144,49 @@ public class AuthService : IAuthService
         };
     }
 
-    private string GenerateAccessToken(
-        User user,
-        DateTime expiresAt)
+    private string GenerateAccessToken(User user, DateTime expiresAt)
     {
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Email, user.Email),
-            new(ClaimTypes.Role, user.Role)
+            new(ClaimTypes.Role, user.Role.ToString().ToLowerInvariant())
         };
 
         var key = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(_jwtOptions.SecretKey)
-        );
+            Encoding.UTF8.GetBytes(_options.SecretKey));
 
         var credentials = new SigningCredentials(
             key,
-            SecurityAlgorithms.HmacSha256
-        );
+            SecurityAlgorithms.HmacSha256);
 
         var token = new JwtSecurityToken(
-            issuer: _jwtOptions.Issuer,
-            audience: _jwtOptions.Audience,
+            issuer: _options.Issuer,
+            audience: _options.Audience,
             claims: claims,
-            notBefore: DateTime.UtcNow,
+            notBefore: nowUtc(),
             expires: expiresAt,
-            signingCredentials: credentials
-        );
+            signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private string GenerateRefreshToken()
+    private static DateTime nowUtc()
     {
-        var randomBytes = RandomNumberGenerator.GetBytes(64);
-
-        return Convert.ToBase64String(randomBytes);
+        return DateTime.UtcNow;
     }
 
-    private string HashToken(string token)
+    private static string GenerateRefreshToken()
+    {
+        return Convert.ToBase64String(
+            RandomNumberGenerator.GetBytes(64));
+    }
+
+    private static string HashToken(string token)
     {
         var bytes = SHA256.HashData(
-            Encoding.UTF8.GetBytes(token)
-        );
+            Encoding.UTF8.GetBytes(token));
 
         return Convert.ToHexString(bytes);
     }

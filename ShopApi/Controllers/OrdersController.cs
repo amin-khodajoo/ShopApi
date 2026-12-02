@@ -1,43 +1,45 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using ShopApi.Data;
 using ShopApi.DTOs.Order;
-using ShopApi.Entities;
+using ShopApi.Interfaces;
 
 namespace ShopApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class OrdersController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IOrderService _service;
 
-    public OrdersController(AppDbContext context)
+    public OrdersController(IOrderService service)
     {
-        _context = context;
+        _service = service;
     }
 
-    [Authorize]
+    private int CurrentUserId =>
+        int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    private bool IsAdmin =>
+        User.IsInRole("admin");
+
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        var orders = await _context.Orders
-            .Include(o => o.OrderItems)
-            .ThenInclude(i => i.Product)
-            .ToListAsync();
+        if (IsAdmin)
+            return Ok(await _service.GetAllAsync());
 
-        return Ok(orders);
+        return Ok(await _service.GetMyOrdersAsync(CurrentUserId));
     }
 
-    [Authorize]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
-        var order = await _context.Orders
-            .Include(o => o.OrderItems)
-            .ThenInclude(i => i.Product)
-            .FirstOrDefaultAsync(o => o.Id == id);
+        var order = await _service.GetByIdAsync(
+            id,
+            CurrentUserId,
+            IsAdmin);
 
         if (order == null)
             return NotFound();
@@ -45,88 +47,49 @@ public class OrdersController : ControllerBase
         return Ok(order);
     }
 
-    [Authorize]
     [HttpPost]
     public async Task<IActionResult> Create(CreateOrderDto dto)
     {
-        var userExists = await _context.Users
-            .AnyAsync(u => u.Id == dto.UserId);
-
-        if (!userExists)
-            return BadRequest("User not found.");
-
-        if (dto.Items == null || !dto.Items.Any())
-            return BadRequest("Order must contain at least one item.");
-
-        if (dto.Items.Any(i => i.Quantity <= 0))
-            return BadRequest("Quantity must be greater than zero.");
-
-        var productIds = dto.Items.Select(i => i.ProductId).Distinct().ToList();
-
-        var products = await _context.Products
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id);
-
-        if (products.Count != productIds.Count)
-            return BadRequest("One or more products were not found.");
-
-        foreach (var item in dto.Items)
+        try
         {
-            if (products[item.ProductId].Stock < item.Quantity)
-                return BadRequest($"Not enough stock for product {item.ProductId}.");
+            var order = await _service.CreateAsync(
+                CurrentUserId,
+                dto);
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = order.Id },
+                order);
         }
-
-        var order = new Order
+        catch (KeyNotFoundException ex)
         {
-            UserId = dto.UserId,
-            OrderDate = DateTime.UtcNow,
-            OrderItems = dto.Items.Select(item => new OrderItem
-            {
-                ProductId = item.ProductId,
-                Quantity = item.Quantity,
-                UnitPrice = products[item.ProductId].Price
-            }).ToList()
-        };
-
-        foreach (var item in dto.Items)
-        {
-            products[item.ProductId].Stock -= item.Quantity;
+            return BadRequest(new { message = ex.Message });
         }
-
-        _context.Orders.Add(order);
-
-        await _context.SaveChangesAsync();
-
-        return CreatedAtAction(
-            nameof(GetById),
-            new { id = order.Id },
-            order
-        );
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
-    [Authorize]
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(int id)
+    [HttpPut("{id}/cancel")]
+    public async Task<IActionResult> Cancel(int id)
     {
-        var order = await _context.Orders
-            .Include(o => o.OrderItems)
-            .FirstOrDefaultAsync(o => o.Id == id);
-
-        if (order == null)
-            return NotFound();
-
-        foreach (var item in order.OrderItems)
+        try
         {
-            var product = await _context.Products.FindAsync(item.ProductId);
+            await _service.CancelAsync(
+                id,
+                CurrentUserId,
+                IsAdmin);
 
-            if (product != null)
-                product.Stock += item.Quantity;
+            return NoContent();
         }
-
-        _context.Orders.Remove(order);
-
-        await _context.SaveChangesAsync();
-
-        return NoContent();
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 }

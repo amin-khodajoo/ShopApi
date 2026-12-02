@@ -10,7 +10,6 @@ public class RegisterDto
 
     [Required]
     [EmailAddress]
-    [MaxLength(100)]
     public string Email { get; set; } = null!;
 
     [Required]

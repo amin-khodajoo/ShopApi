@@ -1,4 +1,6 @@
-﻿namespace ShopApi.Entities;
+﻿using ShopApi.Enums;
+
+namespace ShopApi.Entities;
 
 public class User : BaseEntity
 {
@@ -8,10 +10,9 @@ public class User : BaseEntity
 
     public string PasswordHash { get; set; } = null!;
 
-    public string Role { get; set; } = "user";
+    public UserRole Role { get; set; } = UserRole.User;
 
     public ICollection<Order> Orders { get; set; } = new List<Order>();
 
-    public ICollection<RefreshToken> RefreshTokens { get; set; }
-        = new List<RefreshToken>();
+    public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 }

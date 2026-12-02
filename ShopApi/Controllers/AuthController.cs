@@ -8,11 +8,11 @@ namespace ShopApi.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
-    private readonly IAuthService _authService;
+    private readonly IAuthService _service;
 
-    public AuthController(IAuthService authService)
+    public AuthController(IAuthService service)
     {
-        _authService = authService;
+        _service = service;
     }
 
     [HttpPost("register")]
@@ -20,7 +20,7 @@ public class AuthController : ControllerBase
     {
         try
         {
-            var result = await _authService.RegisterAsync(dto);
+            var result = await _service.RegisterAsync(dto);
 
             return Ok(result);
         }
@@ -35,7 +35,7 @@ public class AuthController : ControllerBase
     {
         try
         {
-            var result = await _authService.LoginAsync(dto);
+            var result = await _service.LoginAsync(dto);
 
             return Ok(result);
         }
@@ -50,7 +50,7 @@ public class AuthController : ControllerBase
     {
         try
         {
-            var result = await _authService.RefreshTokenAsync(dto);
+            var result = await _service.RefreshTokenAsync(dto);
 
             return Ok(result);
         }
@@ -63,7 +63,7 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     public async Task<IActionResult> Logout(LogoutDto dto)
     {
-        await _authService.LogoutAsync(dto);
+        await _service.LogoutAsync(dto);
 
         return NoContent();
     }
