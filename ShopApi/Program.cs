@@ -10,6 +10,7 @@ using ShopApi.Repositories.Interfaces;
 using ShopApi.Services;
 using ShopApi.Services.Interfaces;
 using ShopApi.Settings;
+using System.Reflection;
 using System.Text;
 using System.Threading.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
@@ -37,6 +38,11 @@ builder.Services.AddSwaggerGen(options =>
     });
 
     options.OperationFilter<AuthorizeCheckOperationFilter>();
+
+    var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+
+    options.IncludeXmlComments(xmlPath);
 });
 
 //--------------------------------------

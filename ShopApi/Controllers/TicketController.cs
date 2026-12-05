@@ -23,6 +23,9 @@ public class TicketController : ControllerBase
 
     #region [ GetAll ]
 
+    /// <summary>
+    /// Get all tickets for the admin and get user's tickets for the users
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
