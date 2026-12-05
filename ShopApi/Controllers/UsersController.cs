@@ -21,10 +21,17 @@ public class UsersController : ControllerBase
 
     #region [ GetAll ]
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll(
+        [FromQuery] UserQueryDto query)
     {
-        return Ok(await _service.GetAllAsync());
+        if (query.PageSize < 1)
+            return BadRequest("PageSize must be greater than 0.");
+
+        var result = await _service.GetAllAsync(query);
+
+        return Ok(result);
     }
+
     #endregion
 
     #region [ GetById ]

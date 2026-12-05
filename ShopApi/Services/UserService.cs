@@ -1,4 +1,5 @@
-﻿using ShopApi.DTOs.User;
+﻿using ShopApi.Common.Pagination;
+using ShopApi.DTOs.User;
 using ShopApi.Interfaces;
 
 namespace ShopApi.Services;
@@ -15,17 +16,31 @@ public class UserService : IUserService
     #endregion
 
     #region [ GetAll ]
-    public async Task<List<UserDto>> GetAllAsync()
+    public async Task<PagedResult<UserDto>> GetAllAsync(UserQueryDto query)
     {
-        var users = await _repo.GetAllAsync();
+        // NEW: Validate pagination
+        query.Page = Math.Max(1, query.Page);
 
-        return users.Select(u => new UserDto
+        query.PageSize = Math.Clamp(query.PageSize, 1, 500);
+
+        // NEW: Get paginated users
+        var result = await _repo.GetAllAsync(query);
+
+        // NEW: Map entities to DTOs
+        return new PagedResult<UserDto>
         {
-            Id = u.Id,
-            FullName = u.FullName,
-            Email = u.Email,
-            Role = u.Role
-        }).ToList();
+            Items = result.Items.Select(u => new UserDto
+            {
+                Id = u.Id,
+                FullName = u.FullName,
+                Email = u.Email,
+                Role = u.Role
+            }).ToList(),
+
+            Page = result.Page,
+            PageSize = result.PageSize,
+            TotalCount = result.TotalCount
+        };
     }
     #endregion
 

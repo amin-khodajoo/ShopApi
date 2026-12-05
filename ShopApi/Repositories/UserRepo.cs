@@ -1,5 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using ShopApi.Common.Pagination;
 using ShopApi.Data;
+using ShopApi.DTOs.User;
 using ShopApi.Entities;
 using ShopApi.Interfaces;
 
@@ -17,9 +19,48 @@ public class UserRepo : IUserRepo
     #endregion
 
     #region [ GetAll ]
-    public async Task<List<User>> GetAllAsync()
+    public async Task<PagedResult<User>> GetAllAsync(UserQueryDto query)
     {
-        return await _context.Users.ToListAsync();
+        var users = _context.Users.AsNoTracking().AsQueryable();
+
+        //-------------------------------------------------
+        // search filter by FullName or Email    
+        //-------------------------------------------------
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            users = users.Where(u =>
+                u.FullName.Contains(query.Search) ||
+                u.Email.Contains(query.Search));
+        }
+
+        //-------------------------------------------------
+        // filter by role
+        //-------------------------------------------------
+        if (query.Role.HasValue)
+        {
+            users = users.Where(u => u.Role == query.Role.Value);
+        }
+
+        //-------------------------------------------------
+        // total count
+        //-------------------------------------------------
+        var totalCount = await users.CountAsync();
+
+        //-------------------------------------------------
+        // pagination
+        //-------------------------------------------------
+        var items = await users
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync();
+
+        return new PagedResult<User>
+        {
+            Items = items,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount,
+        };
     }
     #endregion
 
