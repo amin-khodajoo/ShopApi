@@ -24,6 +24,7 @@ public class AuthService : IAuthService
     private readonly IResend _resend;
     private readonly ILogger<AuthService> _logger;
 
+    #region [ Ctor ]
     public AuthService(
         IAuthRepo repo,
         IOptions<JwtOptions> jwtOptions,
@@ -37,9 +38,9 @@ public class AuthService : IAuthService
         _resend = resend;
         _logger = logger;
     }
+    #endregion
 
-    // REGISTER
-
+    #region [ Register ] 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
@@ -60,9 +61,9 @@ public class AuthService : IAuthService
 
         return await GenerateAuthResponseAsync(user);
     }
+    #endregion
 
-    // LOGIN
-
+    #region [ Login ]
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
@@ -78,9 +79,9 @@ public class AuthService : IAuthService
 
         return await GenerateAuthResponseAsync(user);
     }
+    #endregion
 
-    // REFRESH TOKEN
-
+    #region [ Refresh Token ]
     public async Task<AuthResponseDto> RefreshTokenAsync(
         RefreshTokenDto dto)
     {
@@ -98,9 +99,9 @@ public class AuthService : IAuthService
 
         return await GenerateAuthResponseAsync(storedToken.User);
     }
-
-    // LOGOUT
-
+    #endregion
+    
+    #region [ Logout ]
     public async Task LogoutAsync(LogoutDto dto)
     {
         var hash = HashToken(dto.RefreshToken);
@@ -116,16 +117,17 @@ public class AuthService : IAuthService
 
         await _repo.SaveAsync();
     }
+    #endregion
 
-    // FORGOT PASSWORD
-
+    #region [ Forgot Password ]
     public async Task ForgotPasswordAsync(ForgotPasswordDto dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
 
         var user = await _repo.GetUserByEmailAsync(email);
-
-        // جلوگیری از تشخیص وجود یا عدم وجود ایمیل
+        // --------------------------------------------------------------------------------------------
+        // Check if user exists, if not, we don't want to reveal that information for security reasons
+        // --------------------------------------------------------------------------------------------
         if (user == null)
             return;
 
@@ -134,14 +136,18 @@ public class AuthService : IAuthService
         var latestCode = await _repo.GetLatestPasswordResetCodeAsync(
             user.Id);
 
-        // جلوگیری از ارسال مکرر کد
+        // --------------------------------------------------------------------------------------------
+        // If a code was generated in the last 60 seconds, we don't generate a new one
+        // --------------------------------------------------------------------------------------------
         if (latestCode != null &&
             latestCode.CreatedAt > now.AddSeconds(-60))
         {
             return;
         }
 
-        // باطل کردن کدهای قبلی
+        // --------------------------------------------------------------------------------------------
+        // mark all old codes as used
+        // --------------------------------------------------------------------------------------------
         var oldCodes = await _repo.GetUnusedPasswordResetCodesAsync(
             user.Id);
 
@@ -152,7 +158,9 @@ public class AuthService : IAuthService
             _repo.UpdatePasswordResetCode(oldCode);
         }
 
-        // تولید کد 6 رقمی
+        // --------------------------------------------------------------------------------------------
+        // generate a new code
+        // --------------------------------------------------------------------------------------------
         var code = RandomNumberGenerator
             .GetInt32(0, 1_000_000)
             .ToString("D6");
@@ -170,7 +178,9 @@ public class AuthService : IAuthService
 
         await _repo.SaveAsync();
 
-        // ارسال ایمیل
+        // --------------------------------------------------------------------------------------------
+        // send the code via email
+        // --------------------------------------------------------------------------------------------
         try
         {
             await SendResetCodeEmailAsync(
@@ -186,9 +196,9 @@ public class AuthService : IAuthService
                 user.Id);
         }
     }
+    #endregion
 
-    // RESET PASSWORD
-
+    #region [ Reset Password ]
     public async Task ResetPasswordAsync(ResetPasswordDto dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
@@ -221,7 +231,6 @@ public class AuthService : IAuthService
                 "Invalid or expired code.");
         }
 
-        // بررسی کد
         if (!BCrypt.Net.BCrypt.Verify(dto.Code, resetCode.CodeHash))
         {
             resetCode.FailedAttempts++;
@@ -237,17 +246,24 @@ public class AuthService : IAuthService
                 "Invalid or expired code.");
         }
 
-        // تغییر رمز عبور
+        // --------------------------------------------------------------------------------------------
+        // change the password
+        // --------------------------------------------------------------------------------------------
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
 
-        // کد فقط یک بار قابل استفاده است
+
+        // --------------------------------------------------------------------------------------------
+        // mark the code as used
+        // --------------------------------------------------------------------------------------------
         resetCode.UsedAt = now;
 
         _repo.UpdateUser(user);
 
         _repo.UpdatePasswordResetCode(resetCode);
 
-        // باطل کردن تمام Refresh Tokenهای قبلی
+        // --------------------------------------------------------------------------------------------
+        // revoke all active refresh tokens        
+        // --------------------------------------------------------------------------------------------
         var refreshTokens = await _repo
             .GetActiveRefreshTokensByUserIdAsync(user.Id);
 
@@ -260,9 +276,9 @@ public class AuthService : IAuthService
 
         await _repo.SaveAsync();
     }
+    #endregion
 
-    // SEND EMAIL
-
+    #region [ SendResetCodeEmail (private) ]
     private async Task SendResetCodeEmailAsync(
         string email,
         string fullName,
@@ -297,9 +313,9 @@ public class AuthService : IAuthService
 
         await _resend.EmailSendAsync(message);
     }
+    #endregion
 
-    // GENERATE ACCESS + REFRESH TOKEN
-
+    #region [ GenerateAuthResponseAsync (private) ]
     private async Task<AuthResponseDto> GenerateAuthResponseAsync(User user)
     {
         var now = DateTime.UtcNow;
@@ -344,7 +360,9 @@ public class AuthService : IAuthService
             }
         };
     }
+    #endregion
 
+    #region [ GenerateAccessToken (private) ]
     private string GenerateAccessToken(
         User user,
         DateTime expiresAt)
@@ -376,13 +394,17 @@ public class AuthService : IAuthService
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
-
+    #endregion
+    
+    #region [ GenerateRefreshToken (private) ]
     private static string GenerateRefreshToken()
     {
         return Convert.ToBase64String(
             RandomNumberGenerator.GetBytes(64));
     }
+    #endregion
 
+    #region [ HashToken (private) ]
     private static string HashToken(string token)
     {
         var bytes = SHA256.HashData(
@@ -390,4 +412,5 @@ public class AuthService : IAuthService
 
         return Convert.ToHexString(bytes);
     }
+    #endregion
 }

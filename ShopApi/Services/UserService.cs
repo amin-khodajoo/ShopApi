@@ -7,11 +7,14 @@ public class UserService : IUserService
 {
     private readonly IUserRepo _repo;
 
+    #region [ Ctor ]
     public UserService(IUserRepo repo)
     {
         _repo = repo;
     }
+    #endregion
 
+    #region [ GetAll ]
     public async Task<List<UserDto>> GetAllAsync()
     {
         var users = await _repo.GetAllAsync();
@@ -24,7 +27,9 @@ public class UserService : IUserService
             Role = u.Role
         }).ToList();
     }
+    #endregion
 
+    #region [ GetById ] 
     public async Task<UserDto?> GetByIdAsync(int id)
     {
         var user = await _repo.GetByIdAsync(id);
@@ -40,7 +45,9 @@ public class UserService : IUserService
             Role = user.Role
         };
     }
+    #endregion
 
+    #region [ Update ]
     public async Task<UserDto> UpdateAsync(int id, UpdateUserDto dto)
     {
         var user = await _repo.GetByIdAsync(id);
@@ -70,7 +77,9 @@ public class UserService : IUserService
             Role = user.Role
         };
     }
+    #endregion
 
+    #region [ Delete ]
     public async Task DeleteAsync(int id)
     {
         var user = await _repo.GetByIdAsync(id);
@@ -81,4 +90,5 @@ public class UserService : IUserService
         _repo.Delete(user);
         await _repo.SaveAsync();
     }
+    #endregion
 }

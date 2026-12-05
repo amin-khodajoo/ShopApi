@@ -8,25 +8,32 @@ public class CategoryService : ICategoryService
 {
     private readonly ICategoryRepo _repo;
 
+    #region [ Ctor ]
     public CategoryService(ICategoryRepo repo)
     {
         _repo = repo;
     }
+    #endregion
 
+    #region [ GetAll ]
     public async Task<List<CategoryDto>> GetAllAsync()
     {
         var categories = await _repo.GetAllAsync();
 
         return categories.Select(MapToDto).ToList();
     }
+    #endregion
 
+    #region [ GetById ]
     public async Task<CategoryDto?> GetByIdAsync(int id)
     {
         var category = await _repo.GetByIdAsync(id);
 
         return category == null ? null : MapToDto(category);
     }
+    #endregion
 
+    #region [ Create ]
     public async Task<CategoryDto> CreateAsync(CreateCategoryDto dto)
     {
         var category = new Category
@@ -39,7 +46,9 @@ public class CategoryService : ICategoryService
 
         return MapToDto(category);
     }
-
+    #endregion
+    
+    #region [ Update ]
     public async Task<CategoryDto> UpdateAsync(int id, UpdateCategoryDto dto)
     {
         var category = await _repo.GetByIdAsync(id);
@@ -54,7 +63,9 @@ public class CategoryService : ICategoryService
 
         return MapToDto(category);
     }
+    #endregion
 
+    #region [ Delete ]
     public async Task DeleteAsync(int id)
     {
         var category = await _repo.GetByIdAsync(id);
@@ -69,7 +80,9 @@ public class CategoryService : ICategoryService
         _repo.Delete(category);
         await _repo.SaveAsync();
     }
+    #endregion
 
+    #region [ MapToDto (private) ]
     private static CategoryDto MapToDto(Category category)
     {
         return new CategoryDto
@@ -79,4 +92,5 @@ public class CategoryService : ICategoryService
             ProductsCount = category.Products.Count
         };
     }
+    #endregion
 }

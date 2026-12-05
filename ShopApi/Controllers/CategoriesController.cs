@@ -11,17 +11,22 @@ public class CategoriesController : ControllerBase
 {
     private readonly ICategoryService _service;
 
+    #region [ Ctor ]
     public CategoriesController(ICategoryService service)
     {
         _service = service;
     }
+    #endregion
 
+    #region [ GetAll ]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
         return Ok(await _service.GetAllAsync());
     }
+    #endregion
 
+    #region [ GetById ]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -32,7 +37,9 @@ public class CategoriesController : ControllerBase
 
         return Ok(category);
     }
+    #endregion
 
+    #region [ Create ]
     [Authorize(Roles = "admin")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateCategoryDto dto)
@@ -41,7 +48,9 @@ public class CategoriesController : ControllerBase
 
         return Ok(category);
     }
+    #endregion
 
+    #region [ Update ]
     [Authorize(Roles = "admin")]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(
@@ -57,7 +66,9 @@ public class CategoriesController : ControllerBase
             return NotFound(new { message = ex.Message });
         }
     }
+    #endregion
 
+    #region [ Delete ]
     [Authorize(Roles = "admin")]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
@@ -77,4 +88,5 @@ public class CategoriesController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    #endregion
 }

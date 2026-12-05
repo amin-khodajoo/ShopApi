@@ -12,17 +12,22 @@ public class UsersController : ControllerBase
 {
     private readonly IUserService _service;
 
+    #region [ Ctor ]
     public UsersController(IUserService service)
     {
         _service = service;
     }
+    #endregion
 
+    #region [ GetAll ]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
         return Ok(await _service.GetAllAsync());
     }
+    #endregion
 
+    #region [ GetById ]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -33,7 +38,9 @@ public class UsersController : ControllerBase
 
         return Ok(user);
     }
+    #endregion
 
+    #region [ Update ]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(
         int id,
@@ -52,7 +59,9 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    #endregion
 
+    #region [ Delete ]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -67,4 +76,5 @@ public class UsersController : ControllerBase
             return NotFound(new { message = ex.Message });
         }
     }
+    #endregion
 }

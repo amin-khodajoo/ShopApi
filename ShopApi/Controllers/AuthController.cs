@@ -11,11 +11,14 @@ public class AuthController : ControllerBase
 {
     private readonly IAuthService _service;
 
+    #region [ Ctor ]
     public AuthController(IAuthService service)
     {
         _service = service;
     }
+    #endregion
 
+    #region [ Register ]
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterDto dto)
     {
@@ -30,7 +33,9 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    #endregion
 
+    #region [ Login ]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginDto dto)
     {
@@ -45,7 +50,9 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = ex.Message });
         }
     }
+    #endregion
 
+    #region [ Refresh Token ]
     [HttpPost("refresh-token")]
     public async Task<IActionResult> RefreshToken(RefreshTokenDto dto)
     {
@@ -60,7 +67,9 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = ex.Message });
         }
     }
-
+    #endregion
+    
+    #region [ Logout ]
     [HttpPost("logout")]
     public async Task<IActionResult> Logout(LogoutDto dto)
     {
@@ -68,9 +77,9 @@ public class AuthController : ControllerBase
 
         return NoContent();
     }
+    #endregion
 
-    // FORGOT PASSWORD
-
+    #region [ Forgot Password ]
     [EnableRateLimiting("password-reset")]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(
@@ -83,9 +92,9 @@ public class AuthController : ControllerBase
             message = "If the account exists, a reset code has been sent."
         });
     }
+    #endregion
 
-    // RESET PASSWORD
-
+    #region [ Reset Password ]
     [EnableRateLimiting("password-reset")]
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword(
@@ -105,4 +114,5 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    #endregion
 }

@@ -10,6 +10,7 @@ public class OrderService : IOrderService
     private readonly IOrderRepo _orderRepo;
     private readonly IProductRepo _productRepo;
 
+    #region [ Ctor ]
     public OrderService(
         IOrderRepo orderRepo,
         IProductRepo productRepo)
@@ -17,21 +18,27 @@ public class OrderService : IOrderService
         _orderRepo = orderRepo;
         _productRepo = productRepo;
     }
+    #endregion
 
+    #region [ GetAll ]
     public async Task<List<OrderDto>> GetAllAsync()
     {
         var orders = await _orderRepo.GetAllAsync();
 
         return orders.Select(MapToDto).ToList();
     }
+    #endregion
 
+    #region [ GetMyOrders ]
     public async Task<List<OrderDto>> GetMyOrdersAsync(int userId)
     {
         var orders = await _orderRepo.GetByUserIdAsync(userId);
 
         return orders.Select(MapToDto).ToList();
     }
+    #endregion
 
+    #region [ GetById ]
     public async Task<OrderDto?> GetByIdAsync(
         int id,
         int userId,
@@ -43,7 +50,9 @@ public class OrderService : IOrderService
 
         return order == null ? null : MapToDto(order);
     }
+    #endregion
 
+    #region [ Create ]
     public async Task<OrderDto> CreateAsync(
         int userId,
         CreateOrderDto dto)
@@ -56,7 +65,9 @@ public class OrderService : IOrderService
 
         var orderItems = new List<OrderItem>();
 
-        // جلوگیری از چند بار خواندن یک محصول
+        //---------------------------------------------------------------
+        // Group items by ProductId to handle duplicates
+        //---------------------------------------------------------------
         var groupedItems = dto.Items
             .GroupBy(i => i.ProductId)
             .Select(g => new
@@ -100,14 +111,18 @@ public class OrderService : IOrderService
 
         await _orderRepo.AddAsync(order);
 
-        // هر دو Repository از یک DbContext مشترک استفاده می‌کنند.
+        //---------------------------------------------------------------
+        // Save changes for both order and product stock updates
+        //---------------------------------------------------------------
         await _orderRepo.SaveAsync();
 
         var savedOrder = await _orderRepo.GetByIdAsync(order.Id);
 
         return MapToDto(savedOrder!);
     }
+    #endregion
 
+    #region [ Cancel ]
     public async Task CancelAsync(int id, int userId, bool isAdmin)
     {
         var order = isAdmin
@@ -140,7 +155,9 @@ public class OrderService : IOrderService
 
         await _orderRepo.SaveAsync();
     }
+    #endregion
 
+    #region [ MapToDto (private) ]
     private static OrderDto MapToDto(Order order)
     {
         return new OrderDto
@@ -163,4 +180,5 @@ public class OrderService : IOrderService
             }).ToList()
         };
     }
+    #endregion
 }

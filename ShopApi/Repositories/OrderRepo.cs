@@ -9,11 +9,14 @@ public class OrderRepo : IOrderRepo
 {
     private readonly AppDbContext _context;
 
+    #region [ Ctor ]
     public OrderRepo(AppDbContext context)
     {
         _context = context;
     }
+    #endregion
 
+    #region [ GetAll ]
     public async Task<List<Order>> GetAllAsync()
     {
         return await _context.Orders
@@ -22,7 +25,9 @@ public class OrderRepo : IOrderRepo
             .ThenInclude(i => i.Product)
             .ToListAsync();
     }
+    #endregion
 
+    #region [ GetByUserId ]
     public async Task<List<Order>> GetByUserIdAsync(int userId)
     {
         return await _context.Orders
@@ -32,7 +37,9 @@ public class OrderRepo : IOrderRepo
             .ThenInclude(i => i.Product)
             .ToListAsync();
     }
+    #endregion
 
+    #region [ GetById ]
     public async Task<Order?> GetByIdAsync(int id)
     {
         return await _context.Orders
@@ -41,7 +48,9 @@ public class OrderRepo : IOrderRepo
             .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Id == id);
     }
+    #endregion
 
+    #region [ GetByIdAndUserId ]
     public async Task<Order?> GetByIdAndUserIdAsync(int id, int userId)
     {
         return await _context.Orders
@@ -50,7 +59,9 @@ public class OrderRepo : IOrderRepo
             .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Id == id && o.UserId == userId);
     }
+    #endregion
 
+    #region [ Add, Update, Delete, Save ]
     public async Task AddAsync(Order order)
     {
         await _context.Orders.AddAsync(order);
@@ -70,4 +81,5 @@ public class OrderRepo : IOrderRepo
     {
         await _context.SaveChangesAsync();
     }
+    #endregion
 }

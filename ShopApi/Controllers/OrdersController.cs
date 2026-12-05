@@ -12,18 +12,17 @@ namespace ShopApi.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _service;
+    private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private bool IsAdmin => User.IsInRole("admin");
 
+    #region [ Ctor ]
     public OrdersController(IOrderService service)
     {
         _service = service;
     }
+    #endregion
 
-    private int CurrentUserId =>
-        int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-    private bool IsAdmin =>
-        User.IsInRole("admin");
-
+    #region [ GetAll ]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -32,7 +31,9 @@ public class OrdersController : ControllerBase
 
         return Ok(await _service.GetMyOrdersAsync(CurrentUserId));
     }
-
+    #endregion
+    
+    #region [ GetById ]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -46,20 +47,17 @@ public class OrdersController : ControllerBase
 
         return Ok(order);
     }
+    #endregion
 
+    #region [ Create ]
     [HttpPost]
     public async Task<IActionResult> Create(CreateOrderDto dto)
     {
         try
         {
-            var order = await _service.CreateAsync(
-                CurrentUserId,
-                dto);
+            var order = await _service.CreateAsync(CurrentUserId,dto);
 
-            return CreatedAtAction(
-                nameof(GetById),
-                new { id = order.Id },
-                order);
+            return CreatedAtAction(nameof(GetById),new { id = order.Id },order);
         }
         catch (KeyNotFoundException ex)
         {
@@ -70,7 +68,9 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    #endregion
 
+    #region [ Cancel ]
     [HttpPut("{id}/cancel")]
     public async Task<IActionResult> Cancel(int id)
     {
@@ -92,4 +92,5 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+    #endregion
 }

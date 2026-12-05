@@ -10,14 +10,18 @@ using ShopApi.Services;
 using ShopApi.Settings;
 using System.Text;
 using System.Threading.RateLimiting;
-using Microsoft.OpenApi;
 var builder = WebApplication.CreateBuilder(args);
 
+//--------------------------------------
 // Controllers
+//--------------------------------------
 builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();
+
+//--------------------------------------
 // Swagger
+//--------------------------------------
 builder.Services.AddSwaggerGen(options =>
 {
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -33,14 +37,18 @@ builder.Services.AddSwaggerGen(options =>
     options.OperationFilter<AuthorizeCheckOperationFilter>();
 });
 
+//--------------------------------------
 // Database
+//--------------------------------------
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"));
 });
 
+//--------------------------------------
 // JWT Settings
+//--------------------------------------
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection(JwtOptions.SectionName));
 
@@ -62,7 +70,9 @@ if (jwt.AccessTokenMinutes <= 0 || jwt.RefreshTokenDays <= 0)
         "JWT token expiration values must be greater than zero.");
 }
 
+//--------------------------------------
 // Authentication
+//--------------------------------------
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -86,32 +96,45 @@ builder.Services
         };
     });
 
+//--------------------------------------
 // Authorization
+//--------------------------------------
 builder.Services.AddAuthorization();
 
+//--------------------------------------
 // Product
+//--------------------------------------
 builder.Services.AddScoped<IProductRepo, ProductRepo>();
 builder.Services.AddScoped<IProductService, ProductService>();
 
+//--------------------------------------
 // Category
+//--------------------------------------
 builder.Services.AddScoped<ICategoryRepo, CategoryRepo>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 
+//--------------------------------------
 // User
+//--------------------------------------
 builder.Services.AddScoped<IUserRepo, UserRepo>();
 builder.Services.AddScoped<IUserService, UserService>();
 
+//--------------------------------------
 // Order
+//--------------------------------------
 builder.Services.AddScoped<IOrderRepo, OrderRepo>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 
+//--------------------------------------
 // Auth
+//--------------------------------------
 builder.Services.AddScoped<IAuthRepo, AuthRepo>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 
+//--------------------------------------
 // Resend Settings
-
+//--------------------------------------
 var resendApiKey = builder.Configuration["Resend:ApiKey"];
 
 if (string.IsNullOrWhiteSpace(resendApiKey))
@@ -123,15 +146,17 @@ if (string.IsNullOrWhiteSpace(resendApiKey))
 builder.Services.Configure<ResendOptions>(
     builder.Configuration.GetSection("Resend"));
 
+//--------------------------------------
 // Resend Dependency Injection
-
+//--------------------------------------
 builder.Services.AddResend(options =>
 {
     options.ApiToken = resendApiKey;
 });
 
+//--------------------------------------
 // Rate Limiting
-
+//--------------------------------------
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("password-reset", httpContext =>
@@ -155,7 +180,9 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+//--------------------------------------
 // Database Seeder
+//--------------------------------------
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider
@@ -164,7 +191,9 @@ using (var scope = app.Services.CreateScope())
     await DbSeeder.SeedAsync(context);
 }
 
+//--------------------------------------
 // Middleware
+//--------------------------------------
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
