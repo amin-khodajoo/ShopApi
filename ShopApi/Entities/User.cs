@@ -17,4 +17,6 @@ public class User : BaseEntity
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 
     public ICollection<PasswordResetCode> PasswordResetCodes { get; set; } = new List<PasswordResetCode>();
+
+    public ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();
 }

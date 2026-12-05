@@ -190,6 +190,44 @@ namespace ShopApi.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("ShopApi.Entities.Ticket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AdminReply")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("RepliedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("RepliedByAdminId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Tickets");
+                });
+
             modelBuilder.Entity("ShopApi.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -285,6 +323,17 @@ namespace ShopApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ShopApi.Entities.Ticket", b =>
+                {
+                    b.HasOne("ShopApi.Entities.User", "User")
+                        .WithMany("Tickets")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ShopApi.Entities.Category", b =>
                 {
                     b.Navigation("Products");
@@ -302,6 +351,8 @@ namespace ShopApi.Migrations
                     b.Navigation("PasswordResetCodes");
 
                     b.Navigation("RefreshTokens");
+
+                    b.Navigation("Tickets");
                 });
 #pragma warning restore 612, 618
         }

@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Ticket> Tickets { get; set; }
 
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
 

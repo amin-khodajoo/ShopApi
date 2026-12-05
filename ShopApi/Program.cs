@@ -6,7 +6,9 @@ using Resend;
 using ShopApi.Data;
 using ShopApi.Interfaces;
 using ShopApi.Repositories;
+using ShopApi.Repositories.Interfaces;
 using ShopApi.Services;
+using ShopApi.Services.Interfaces;
 using ShopApi.Settings;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -124,6 +126,12 @@ builder.Services.AddScoped<IUserService, UserService>();
 //--------------------------------------
 builder.Services.AddScoped<IOrderRepo, OrderRepo>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+
+//--------------------------------------
+// Order
+//--------------------------------------
+builder.Services.AddScoped<ITicketRepo, TicketRepo>();
+builder.Services.AddScoped<ITicketService, TicketService>();
 
 //--------------------------------------
 // Auth
