@@ -1,0 +1,14 @@
+using SweetShop.Domain.Enums;
+
+namespace SweetShop.Application.DTOs.User;
+
+public class UserQueryDto
+{
+    public int Page { get; set; } = 1;
+
+    public int PageSize { get; set; } = 10;
+
+    public string? Search { get; set; }
+
+    public UserRole? Role { get; set; }
+}

@@ -1,3 +1,6 @@
 <Solution>
-  <Project Path="ShopApi/ShopApi.csproj" />
+  <Project Path="SweetShop.Api/SweetShop.Api.csproj" />
+  <Project Path="SweetShop.Application/SweetShop.Application.csproj" />
+  <Project Path="SweetShop.Domain/SweetShop.Domain.csproj" />
+  <Project Path="SweetShop.Infrastructure/SweetShop.Infrastructure.csproj" />
 </Solution>
